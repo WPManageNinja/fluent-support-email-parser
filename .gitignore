@@ -1,3 +1,5 @@
-node_modules
-.serverless
-.idea
+node_modules/
+.wrangler/
+.dev.vars
+mailboxes.json
+.DS_Store

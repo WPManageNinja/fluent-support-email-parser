@@ -1,46 +1,135 @@
-### Amazon Lambda implementation for Fluent Support Email Piping
+# Fluent Support Email Parser
 
-----
-Dev repo for Amazon Lambda implementation for Fluent Support WordPress Plugin's Email Piping
+Host your own email piping for [Fluent Support](https://fluentsupport.com). This Cloudflare Worker receives your support email, parses it, and sends it to your WordPress site, where it becomes a ticket or a reply.
 
-## Before you start
-- You must have to use a domain (can be a secondary domain) for email receiving in amazon SES.
-- You may need a bit of development/coding experience to deploy the script.
-- This script used serverless framework, Please check the serverless [documentation](https://www.serverless.com/) first.
-- It's written in nodejs, so you need nodejs installed on your computer.
-- Install serverless.js on your computer to deploy this.
+You do not need this if you use the email piping included with Fluent Support Pro. Use it when you want incoming email to pass only through your own accounts.
+
+## How it works
+
+1. Cloudflare Email Routing receives an email and hands it to the Worker.
+2. The Worker stores the raw email in R2 and puts it in a queue.
+3. The queue parses it: it removes quoted history, stores attachments, and detects bounces and auto-replies.
+4. The Worker sends the result to your inbox's webhook URL. If your site is down, it retries for about two days.
+
+## Requirements
+
+- Fluent Support Pro **2.4.0 or later**. Older versions do not recognise a retried email and can create duplicate tickets.
+- A domain on Cloudflare. A subdomain such as `pipe.example.com` works, and leaves the email on your main domain alone.
+- The Workers Paid plan. Parsing needs more CPU time than the free plan allows.
+- Node.js 20 or later.
 
 ## Setup
 
-- Clone this repository
-  - run `npm install`
-- [Create a SES verified Domain](https://docs.aws.amazon.com/ses/latest/DeveloperGuide/receiving-email-getting-started-verify.html) but do not setup the "Rule Set"
-- Edit `serverless.yml` Line Number: `7 & 8` and choose a unique S3 bucket name but follow the [normalizing Rules](https://serverless.com/framework/docs/providers/aws/guide/resources#aws-cloudformation-resource-reference) to allow to use the name for the `bucketRef`. To keep it working use a name which  contains only the characters a-z. The `bucketRef` is the constant string `S3Bucket` plus the `bucket` name with the first letter uppercase.
-- if you change the region check if SES receiving exists in your region
-- Edit the handler.js file and replace `your_unique_s3_file_bucket` with your own s3 bucket name. You have to create this bucket. Will be used to store the attachments and you set the policy to delete objects automatically older than 1-2 days
+### 1. Prepare WordPress
 
-**Setup in WordPress**
-- add `define('FLUENTSUPPORT_ENABLE_CUSTOM_PIPE', true);` on your WordPress site's wp-config.php file to enable custom email piping for Fluent Support.
-- Next create an email inbox in Fluent Support as email type and you should get a webhook url for email piping.
-- edit `mappers.js` file in this repo and map your forwarding email (your own email and your custom masked email) with the webhook URL. Provide both your own masked email and origin email for the same webhook url
+Add this to `wp-config.php`:
 
-## Deploy
-
-In order to deploy the example, simply run:
-
-```bash
-serverless deploy
+```php
+define('FLUENTSUPPORT_ENABLE_CUSTOM_PIPE', true);
 ```
 
-**Setup SNS Email Receiving Rule**
+Then create an inbox of type **Email** in Fluent Support, open its email piping settings, and copy the webhook URL. Keep it private: anyone who has it can create tickets.
 
-1) Open the Amazon SES console at https://console.aws.amazon.com/ses/
-2) In the navigation pane, under Email Receiving, choose Rule Sets.
-3) Choose **Create a Receipt Rule**.
-4) On the Recipients page, choose **Next Step**. (Without a adding any recipients, Amazon SES applies this rule to all recipients)
-5) For **Add action**, choose **S3**.
-6) For **S3 bucket**,choose **Enter a bucket name** and select the bucket with the name you defined in `serverless.yml`
-7) Choose **Next Step**
-8) On the **Rule Details** page, for **Rule name**, type **my-rule**. Select the check box next to **Enabled**, and then choose **Next Step**.
-9) On the **Review** page, choose **Create Rule**.
+### 2. Create the Cloudflare resources
 
+```bash
+git clone https://github.com/WPManageNinja/fluent-support-email-parser.git
+cd fluent-support-email-parser
+npm install
+npx wrangler login
+npx wrangler r2 bucket create fluent-support-mail
+npx wrangler queues create fluent-support-mail
+```
+
+Delete stored email after 30 days. Without this rule it is kept forever:
+
+```bash
+npx wrangler r2 bucket lifecycle add fluent-support-mail expire-mail --expire-days 30 -y
+```
+
+### 3. Deploy
+
+```bash
+npm run deploy
+```
+
+The command prints the Worker's URL. Put it in `wrangler.jsonc` as `PUBLIC_URL`, then run `npm run deploy` again. Your site downloads attachments from this URL.
+
+### 4. Add your mailboxes
+
+Copy `mailboxes.example.json` to `mailboxes.json` and fill it in:
+
+| Field | Value |
+| --- | --- |
+| `address` | The address that receives email for the Worker, such as `support@pipe.example.com` |
+| `webhook` | The webhook URL from step 1 |
+| `origin` | The address your customers write to. It must be the email of the Fluent Support inbox |
+| `bounces` | Optional. `true` sends delivery failures too, and Fluent Support matches them to the ticket they belong to |
+
+Add one entry per inbox. Then save the list and a signing key as secrets:
+
+```bash
+npx wrangler secret put MAILBOXES < mailboxes.json
+openssl rand -hex 32 | npx wrangler secret put SIGNING_SECRET
+```
+
+Run the first command again whenever you change the list.
+
+### 5. Route the email
+
+1. In the Cloudflare dashboard, open your domain and turn on **Email Routing**. To use a subdomain, add it in the Email Routing settings.
+2. Create a custom address for each `address` in your list, with the action **Send to a Worker**, and pick `fluent-support-email-parser`.
+3. At your email provider, forward your support address to that address. Some providers send a confirmation email first. It arrives as a ticket.
+
+Send a test email to your support address. `npx wrangler tail` shows what happens to it.
+
+## Forwarding from Google Workspace and Microsoft 365
+
+Cloudflare rejects email that fails the original sender's SPF or DMARC checks, and this Worker cannot override that. Forwarding causes such failures when the forwarding server keeps the original sender on the envelope. This is common with Google Workspace admin **routing rules** and with Microsoft 365.
+
+The sender gets a bounce and the Worker never sees the email. Check the Activity Log in Email Routing if some emails do not arrive. These usually work:
+
+- In Google Workspace, use the forwarding setting inside the Gmail account, not an admin routing rule.
+- Have customers write directly to an address on a domain that uses Email Routing.
+
+## Troubleshooting
+
+| Log message | Meaning |
+| --- | --- |
+| `rejected: no mailbox for …` | The address is not in `MAILBOXES` |
+| `attempt N failed …` | Your site did not accept the email. It will be retried. If the detail shows an HTML page, a firewall or captcha is blocking the Worker: allow requests to `/wp-json/fluent-support/v2/mail-piping/*` |
+| `refused …` | Fluent Support rejected the email and it is not retried. Check the webhook URL and its token |
+| `gave up on …` | Every retry failed |
+
+To send a stored email again, first set a secret:
+
+```bash
+openssl rand -hex 32 | tee /dev/stderr | npx wrangler secret put REPLAY_SECRET
+```
+
+Then use the `raw/…` key from the log:
+
+```bash
+curl -X POST https://YOUR-WORKER-URL/replay \
+  -H "X-Replay-Secret: YOUR_SECRET" \
+  -d '{"rawKey": "raw/2026/01/31/abc.eml", "address": "support@pipe.example.com"}'
+```
+
+## Forwarded emails
+
+When you forward a customer's email from your own support address, the ticket can be filed under the customer. The Worker allows this only when the email comes from `origin` and passes authentication. Otherwise anyone could open a ticket in someone else's name. It works for forwards from Gmail and Thunderbird. Forwards from Outlook and Apple Mail are filed under your own address, with the full message in the ticket.
+
+## Development
+
+```bash
+npm run check   # types and a dry-run build
+npm test        # hostile input timing, then real emails through a local Worker
+```
+
+## The old AWS Lambda version
+
+It is in the [`legacy-lambda`](https://github.com/WPManageNinja/fluent-support-email-parser/tree/legacy-lambda) branch and is no longer maintained. To move from it, follow the setup above: the webhook URL stays the same, and `mailboxes.json` replaces `mappers.js`.
+
+## License
+
+[MIT](LICENSE)

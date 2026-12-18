@@ -1,14 +1,31 @@
 {
-  "name": "email-reply-parser-for-fluent-support",
-  "description": "Receive an email, store in S3 bucket, trigger a lambda function.",
-  "version": "1.0.0",
-  "author": "Andreas Heissenberger <andreas@heissenberger.at>, Shahjahan Jewel",
-  "license": "MIT",
-  "dependencies": {
-    "aws-sdk": "^2.1232.0",
-    "axios": "^0.21.1",
-    "email-reply-parser": "^1.2.6",
-    "mailparser": "^2.3.4",
-    "turndown": "^7.1.1"
-  }
+    "name": "fluent-support-email-parser",
+    "version": "2.0.0",
+    "description": "Self-hosted email piping for Fluent Support, as a Cloudflare Worker",
+    "license": "MIT",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy",
+        "check": "tsc && wrangler deploy --dry-run",
+        "test": "node test/hostile.mjs && node test/worker.mjs"
+    },
+    "dependencies": {
+        "he": "^1.2.0",
+        "linkedom": "^0.18.13",
+        "linkify-it": "^6.1.0",
+        "postal-mime": "^3.0.0",
+        "re2js": "^2.11.0",
+        "tlds": "^1.261.0",
+        "turndown": "^7.2.4"
+    },
+    "devDependencies": {
+        "@cloudflare/workers-types": "^4.20251008.0",
+        "@types/he": "^1.2.3",
+        "@types/turndown": "^5.0.6",
+        "esbuild": "^0.25.0",
+        "typescript": "5.8.3",
+        "wrangler": "^4.47.0"
+    }
 }
