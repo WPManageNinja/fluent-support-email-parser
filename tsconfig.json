@@ -1,0 +1,14 @@
+{
+    "compilerOptions": {
+        "target": "esnext",
+        "lib": ["esnext"],
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "types": ["@cloudflare/workers-types"],
+        "noEmit": true,
+        "isolatedModules": true,
+        "skipLibCheck": true,
+        "strict": true
+    },
+    "include": ["src"]
+}

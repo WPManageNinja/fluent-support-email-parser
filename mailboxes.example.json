@@ -1,0 +1,7 @@
+[
+    {
+        "address": "support@pipe.example.com",
+        "webhook": "https://example.com/wp-json/fluent-support/v2/mail-piping/1/push/YOUR_TOKEN",
+        "origin": "support@example.com"
+    }
+]

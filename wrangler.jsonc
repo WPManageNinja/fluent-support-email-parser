@@ -1,0 +1,35 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "fluent-support-email-parser",
+    "main": "src/index.ts",
+    "compatibility_date": "2025-10-08",
+    "workers_dev": true,
+    "r2_buckets": [
+        {"binding": "MAIL_BUCKET", "bucket_name": "fluent-support-mail"}
+    ],
+    "queues": {
+        "producers": [
+            {"binding": "EMAIL_QUEUE", "queue": "fluent-support-mail"}
+        ],
+        "consumers": [
+            {
+                "queue": "fluent-support-mail",
+                // Small batches: a large email takes most of a Worker's memory.
+                "max_batch_size": 2,
+                "max_batch_timeout": 2,
+                // Keep equal to RETRY_DELAYS.length in src/index.ts.
+                "max_retries": 10
+            }
+        ]
+    },
+    "observability": {"enabled": true},
+    "vars": {
+        // The public URL of this Worker, printed by the first `npm run deploy`. Your WordPress
+        // site downloads attachments from it.
+        "PUBLIC_URL": ""
+    }
+    // Secrets, set with `npx wrangler secret put <NAME>`:
+    //   MAILBOXES        the contents of your mailboxes.json
+    //   SIGNING_SECRET   a long random string; signs attachment links
+    //   REPLAY_SECRET    optional, a long random string; turns on POST /replay
+}
