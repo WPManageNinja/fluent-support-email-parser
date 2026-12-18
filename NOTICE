@@ -1,0 +1,6 @@
+This software contains code ported from these projects, both under the MIT License.
+The license text in LICENSE applies to them too:
+
+- mailparser (src/parser/textToHtml.ts, parts of src/parser/formatEmail.ts),
+  Copyright (c) Andris Reinman
+- email-reply-parser (src/parser/replyParser.ts), Copyright (c) Crisp IM SARL

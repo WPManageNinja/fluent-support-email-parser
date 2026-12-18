@@ -132,4 +132,4 @@ It is in the [`legacy-lambda`](https://github.com/WPManageNinja/fluent-support-e
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Credits for ported code are in [NOTICE](NOTICE).
